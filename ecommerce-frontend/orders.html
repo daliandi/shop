@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的订单 - 电商平台</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="header">
+        <h2>我的订单</h2>
+        <div class="user-info">
+            <span id="userDisplay">欢迎，用户</span>
+            <a href="index.html" class="btn-home">返回首页</a>
+            <button class="btn-logout" onclick="logout()">退出登录</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="filter-bar">
+            <h3>订单筛选</h3>
+            <div class="filter-group">
+                <button class="filter-btn active" data-status="">全部</button>
+                <button class="filter-btn" data-status="待支付">待支付</button>
+                <button class="filter-btn" data-status="待发货">待发货</button>
+                <button class="filter-btn" data-status="配送中">配送中</button>
+                <button class="filter-btn" data-status="已完成">已完成</button>
+            </div>
+            <button class="btn-refresh" onclick="orderApp.loadOrders()">刷新订单</button>
+        </div>
+
+        <div class="order-list" id="orderList">
+            <div class="loading">加载中</div>
+        </div>
+
+        <div class="pagination" id="pagination">
+            <button id="prevBtn" disabled>上一页</button>
+            <span id="pageInfo">第 <span id="currentPage">1</span> 页 / 共 <span id="totalPages">1</span> 页</span>
+            <button id="nextBtn">下一页</button>
+        </div>
+
+        <div class="request-info" id="requestInfo">
+            <h3>请求信息</h3>
+            <div id="requestLog"></div>
+        </div>
+    </div>
+
+    <div class="message" id="message"></div>
+
+    <script src="js/request.js"></script>
+    <script src="js/api.js"></script>
+    <script>
+        class OrderApp {
+            constructor() {
+                this.currentPage = 1;
+                this.pageSize = 10;
+                this.currentStatus = '';
+                this.totalPages = 1;
+                this.isLoading = false;
+                
+                this.orderListEl = document.getElementById('orderList');
+                this.prevBtnEl = document.getElementById('prevBtn');
+                this.nextBtnEl = document.getElementById('nextBtn');
+                this.currentPageEl = document.getElementById('currentPage');
+                this.totalPagesEl = document.getElementById('totalPages');
+                this.requestLogEl = document.getElementById('requestLog');
+                
+                this.init();
+            }
+
+            init() {
+                request.setRequestLogger(this.logRequest.bind(this));
+                this.bindEvents();
+                this.loadOrders();
+            }
+
+            bindEvents() {
+                this.prevBtnEl.addEventListener('click', () => {
+                    if (this.currentPage > 1 && !this.isLoading) {
+                        this.currentPage--;
+                        this.loadOrders();
+                    }
+                });
+                
+                this.nextBtnEl.addEventListener('click', () => {
+                    if (this.currentPage < this.totalPages && !this.isLoading) {
+                        this.currentPage++;
+                        this.loadOrders();
+                    }
+                });
+                
+                document.querySelectorAll('.filter-btn').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+                        this.classList.add('active');
+                        orderApp.currentStatus = this.dataset.status;
+                        orderApp.currentPage = 1;
+                        orderApp.loadOrders();
+                    });
+                });
+            }
+
+            async loadOrders() {
+                if (this.isLoading) return;
+                
+                this.isLoading = true;
+                this.orderListEl.innerHTML = '<div class="loading">加载中</div>';
+                
+                try {
+                    const params = {
+                        page: this.currentPage,
+                        pageSize: this.pageSize
+                    };
+                    
+                    if (this.currentStatus) {
+                        params.status = this.currentStatus;
+                    }
+                    
+                    const response = await OrderAPI.getOrders(params);
+                    
+                    if (response.code === 200) {
+                        this.renderOrders(response.data.list);
+                        this.updatePagination(response.data.pagination);
+                    } else if (response.code === 401) {
+                        localStorage.removeItem('token');
+                        localStorage.removeItem('user');
+                        window.location.href = 'login.html';
+                    } else {
+                        throw new Error(response.message || '加载失败');
+                    }
+                } catch (error) {
+                    console.error('加载订单失败:', error);
+                    this.showError(error.message);
+                } finally {
+                    this.isLoading = false;
+                }
+            }
+
+            renderOrders(orders) {
+                if (!orders || orders.length === 0) {
+                    this.orderListEl.innerHTML = '<div class="empty-state"><h4>暂无订单</h4></div>';
+                    return;
+                }
+
+                const html = orders.map(order => {
+                    const statusClass = this.getStatusClass(order.status);
+                    return `
+                        <div class="order-card">
+                            <div class="order-header">
+                                <div>
+                                    <span class="order-id">订单号：${order.orderNo}</span>
+                                    <span class="order-time">${order.createTime}</span>
+                                </div>
+                                <span class="order-status ${statusClass}">${order.status}</span>
+                            </div>
+                            <div class="order-body">
+                                <div class="product-info">
+                                    <div class="product-icon">📦</div>
+                                    <div>
+                                        <div class="product-name">${order.productName}</div>
+                                        <div class="product-qty">x${order.quantity}</div>
+                                    </div>
+                                </div>
+                                <div class="order-price">
+                                    <div class="price-label">订单金额</div>
+                                    <div class="price">¥${order.totalAmount.toFixed(2)}</div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+                
+                this.orderListEl.innerHTML = html;
+            }
+
+            getStatusClass(status) {
+                const statusMap = {
+                    '已完成': 'status-completed',
+                    '配送中': 'status-shipping',
+                    '待发货': 'status-pending',
+                    '待支付': 'status-payment'
+                };
+                return statusMap[status] || '';
+            }
+
+            updatePagination(pagination) {
+                this.currentPage = pagination.page;
+                this.totalPages = pagination.totalPages;
+                
+                this.currentPageEl.textContent = this.currentPage;
+                this.totalPagesEl.textContent = this.totalPages;
+                
+                this.prevBtnEl.disabled = !pagination.hasPrev;
+                this.nextBtnEl.disabled = !pagination.hasNext;
+            }
+
+            showError(message) {
+                this.orderListEl.innerHTML = `
+                    <div class="error-message">
+                        <p>❌ ${message}</p>
+                        <button onclick="orderApp.loadOrders()">重试</button>
+                    </div>
+                `;
+            }
+
+            logRequest(logData) {
+                const logItem = document.createElement('div');
+                logItem.className = 'log-item';
+                
+                const statusClass = logData.status === 'success' ? 'success' : 'error';
+                const statusText = logData.status === 'success' ? '成功' : '失败';
+                
+                logItem.innerHTML = `
+                    <div class="timestamp">⏰ ${logData.timestamp}</div>
+                    <div class="url">📡 ${logData.method} ${logData.url}</div>
+                    <div class="params">📋 参数: ${JSON.stringify(logData.params)}</div>
+                    <div>
+                        <span class="status ${statusClass}">${statusText}</span>
+                        <span style="margin-left: 10px; color: #666;">耗时: ${logData.duration}ms</span>
+                    </div>
+                `;
+                
+                this.requestLogEl.insertBefore(logItem, this.requestLogEl.firstChild);
+                
+                while (this.requestLogEl.children.length > 10) {
+                    this.requestLogEl.removeChild(this.requestLogEl.lastChild);
+                }
+            }
+        }
+
+        const orderApp = new OrderApp();
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            const userStr = localStorage.getItem('user');
+            if (userStr) {
+                const user = JSON.parse(userStr);
+                document.getElementById('userDisplay').textContent = '欢迎，' + user.username;
+            }
+        });
+
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.href = 'login.html';
+        }
+    </script>
+</body>
+</html>

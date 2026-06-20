@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电商商品列表</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>电商商品列表</h1>
+            <div class="user-info">
+                <span id="userDisplay">欢迎，用户</span>
+                <button class="btn-logout" onclick="logout()">退出登录</button>
+                <a href="orders.html" class="btn-orders">我的订单</a>
+            </div>
+        </header>
+        
+        <div class="filter-section">
+            <label for="category">商品分类：</label>
+            <select id="category">
+                <option value="">全部分类</option>
+            </select>
+        </div>
+
+        <div class="product-list" id="productList">
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>加载中...</p>
+        </div>
+
+        <div class="pagination" id="pagination">
+            <button id="prevBtn" disabled>上一页</button>
+            <span id="pageInfo">第 <span id="currentPage">1</span> 页 / 共 <span id="totalPages">1</span> 页</span>
+            <button id="nextBtn">下一页</button>
+        </div>
+
+        <div class="request-info" id="requestInfo">
+            <h3>请求信息</h3>
+            <div id="requestLog"></div>
+        </div>
+    </div>
+
+    <script src="js/request.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/app.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            const userStr = localStorage.getItem('user');
+            if (userStr) {
+                const user = JSON.parse(userStr);
+                document.getElementById('userDisplay').textContent = '欢迎，' + user.username;
+            }
+        });
+
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.href = 'login.html';
+        }
+    </script>
+</body>
+</html>
